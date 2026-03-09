@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Village Mart | :vm</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root { --primary: #27ae60; --dark: #1b4332; --white: #ffffff; --bg: #f4f7f6; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+        body { background: var(--bg); overflow-x: hidden; }
+        #welcome-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--white); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 5000; }
+        .lang-container { position: absolute; top: 20px; left: 20px; background: #f0f0f0; padding: 10px 15px; border-radius: 30px; }
+        .lang-container select { border: none; background: transparent; font-weight: 700; outline: none; }
+        .welcome-logo { font-size: 5.5rem; font-weight: 800; color: var(--primary); letter-spacing: -4px; margin-bottom: 20px; }
+        .welcome-logo span { color: var(--dark); }
+        .btn-start { background: var(--primary); color: white; border: none; padding: 18px 45px; border-radius: 50px; font-size: 1.2rem; font-weight: 700; cursor: pointer; }
+        header { background: var(--white); padding: 15px 5%; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.05); position: sticky; top: 0; z-index: 1000; }
+        .logo { font-size: 1.8rem; font-weight: 800; color: var(--primary); letter-spacing: -1.5px; }
+        .search-area { background: var(--white); padding: 15px 5%; border-bottom: 1px solid #eee; position: sticky; top: 61px; z-index: 999; }
+        .search-box { display: flex; align-items: center; background: #f0f0f0; padding: 12px; border-radius: 12px; margin-bottom: 12px; }
+        .search-box input { border: none; background: transparent; outline: none; width: 100%; margin-left: 10px; }
+        .cat-bar { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; }
+        .cat-chip { background: #eee; padding: 8px 18px; border-radius: 20px; white-space: nowrap; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+        .cat-chip.active { background: var(--primary); color: white; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 15px; padding: 15px 5%; }
+        .card { background: white; border-radius: 18px; overflow: hidden; border: 1px solid #eee; text-align: center; padding-bottom: 15px; }
+        .card img { width: 100%; height: 140px; object-fit: cover; }
+        .price { color: var(--primary); font-weight: 700; }
+        .qty-box { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; }
+        .qty-btn { background: #eee; border: none; width: 32px; height: 32px; border-radius: 10px; cursor: pointer; }
+        .page { display: none; padding-bottom: 100px; }
+        .active-page { display: block; }
+        .panel { background: white; padding: 25px; border-radius: 24px; max-width: 500px; margin: 20px auto; box-shadow: 0 10px 40px rgba(0,0,0,0.05); }
+        input, select, textarea { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 10px; font-size: 1rem; }
+        input:focus, select:focus { border-color: var(--primary); outline: none; background: #f9fffb; }
+        .cart-bar { position: fixed; bottom: 20px; left: 5%; right: 5%; background: var(--dark); color: white; padding: 18px 25px; border-radius: 15px; display: flex; justify-content: space-between; align-items: center; z-index: 2000; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div id="welcome-screen">
+        <div class="lang-container">
+            <select id="lang-select" onchange="changeLanguage()">
+                <option value="en">English</option>
+                <option value="hi">हिन्दी (Hindi)</option>
+                <option value="kn">ಕನ್ನಡ (Kannada)</option>
+            </select>
+        </div>
+        <div class="welcome-logo">:<span>vm</span></div>
+        <button class="btn-start" onclick="enterStore()" id="ui-enter-btn">Order Now</button>
+    </div>
+
+    <header>
+        <div class="logo" onclick="showPage('shop-page')">:<span>vm</span></div>
+        <button onclick="adminLogin()" id="ui-dash-btn" style="background:var(--dark); color:white; border:none; padding:8px 15px; border-radius:8px; cursor:pointer;">Dashboard</button>
+    </header>
+
+    <div id="shop-page" class="page active-page">
+        <div class="search-area">
+            <div class="search-box">
+                <i class="fas fa-search" style="color: #999;"></i>
+                <input type="text" id="find-input" placeholder="Search..." onkeyup="filterItems()">
+            </div>
+            <div class="cat-bar" id="ui-cat-bar"></div>
+        </div>
+        <div class="grid" id="shop-grid"></div>
+    </div>
+
+    <div id="cart-page" class="page">
+        <div class="panel">
+            <h2 id="ui-cart-title">Your Basket</h2>
+            <div id="cart-list" style="margin: 20px 0;"></div>
+            <h3 id="cart-total" style="text-align:right;"></h3>
+            <input type="text" id="cust-name" placeholder="Your Name">
+            <input type="text" id="cust-addr" placeholder="Your Address">
+            <button class="btn-start" style="width:100%; background:#25D366;" onclick="checkoutWhatsApp()" id="ui-whatsapp-btn">Send Order</button>
+        </div>
+    </div>
+
+    <div id="admin-page" class="page">
+        <div class="panel">
+            <h3>Add Product Online</h3>
+            <input type="text" id="p-name" placeholder="Item Name" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('p-price').focus();}">
+            <input type="number" id="p-price" placeholder="Price" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('p-unit').focus();}">
+            <select id="p-unit" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('p-cat').focus();}">
+                <option value="kg">kg</option><option value="g">g</option><option value="pkt">pkt</option><option value="pcs">pcs</option>
+            </select>
+            <select id="p-cat" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('p-img-link').focus();}">
+                <option value="Groceries">Groceries</option><option value="Fruits">Fruits</option><option value="Vegetables">Vegetables</option><option value="Meat">Meat</option>
+            </select>
+            <input type="text" id="p-img-link" placeholder="Paste Image Link (Optional)" oninput="previewManualLink()" onkeydown="if(event.key==='Enter'){event.preventDefault();saveProduct();}">
+            <div style="text-align:center; margin:10px 0;"><img id="p-pre" style="width:100%; height:150px; object-fit:cover; border-radius:12px; display:none; border:2px solid #27ae60;"></div>
+            <button class="btn-start" style="width:100%; margin-top:10px;" onclick="saveProduct()">SAVE TO CLOUD</button>
+            <div id="admin-list" style="margin-top:20px;"></div>
+            <button onclick="showPage('shop-page')" style="width:100%; margin-top:20px; padding:10px; border:none; background:#eee; border-radius:10px; font-weight:700;">← Back to Shop</button>
+        </div>
+    </div>
+
+    <div class="cart-bar" id="cart-bar" style="display:none;" onclick="showPage('cart-page')">
+        <span>🛒 <span id="cart-count">0</span> <span id="ui-cart-items">items</span></span>
+        <span id="ui-view-basket">Checkout →</span>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDwhGFpI9FL7R8NFH_zZtWF81LvlioMgJc",
+            authDomain: "villagemart-a5635.firebaseapp.com",
+            databaseURL: "https://villagemart-a5635-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "villagemart-a5635",
+            storageBucket: "villagemart-a5635.firebasestorage.app",
+            messagingSenderId: "763348493075",
+            appId: "1:763348493075:web:904178712d8e78daf8f0e6",
+            measurementId: "G-DQWTZE6NYB"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // --- FIXED OWNER NUMBER HERE ---
+        const ownerPhone = "919686543419"; 
+
+        const langData = {
+            en: { enter: "Order Now", dash: "Dashboard", search: "Search...", cartTitle: "Your Basket", items: "items", view: "Checkout →", add: "Add", cats: ["All", "Fruits", "Vegetables", "Groceries", "Meat"] },
+            hi: { enter: "अभी ऑर्डर करें", dash: "डैशबोर्ड", search: "खोजें...", cartTitle: "आपकी टोकरी", items: "सामान", view: "चेकआउट →", add: "जोड़ें", cats: ["सब", "फल", "सब्जियां", "किराना", "मांस"] },
+            kn: { enter: "ಈಗಲೇ ಆರ್ಡರ್ ಮಾಡಿ", dash: "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್", search: "ಹುಡುಕಿ...", cartTitle: "ನಿಮ್ಮ ಬಾಸ್ಕೆಟ್", items: "ಐಟಂಗಳು", view: "ಚೆಕ್ಔಟ್ →", add: "ಸೇರಿಸಿ", cats: ["ಎಲ್ಲಾ", "ಹಣ್ಣುಗಳು", "ತರಕಾರಿಗಳು", "ಕಿರಣಾ", "ಮಾಂಸ"] }
+        };
+
+        let products = [], currentLang = 'en', cart = {}, curSearch = "", curCat = "All";
+
+        db.ref('products').on('value', (snapshot) => {
+            const data = snapshot.val();
+            products = data ? Object.keys(data).map(key => ({...data[key], id: key})) : [];
+            render();
+        });
+
+        function applyLanguage() {
+            const l = langData[currentLang];
+            document.getElementById('ui-enter-btn').innerText = l.enter;
+            document.getElementById('ui-dash-btn').innerText = l.dash;
+            document.getElementById('find-input').placeholder = l.search;
+            document.getElementById('ui-cart-title').innerText = l.cartTitle;
+            document.getElementById('ui-cart-items').innerText = l.items;
+            document.getElementById('ui-view-basket').innerText = l.view;
+            document.getElementById('ui-cat-bar').innerHTML = l.cats.map((c, i) => `<div class="cat-chip ${curCat === langData.en.cats[i] ? 'active' : ''}" onclick="setCat('${langData.en.cats[i]}', this)">${c}</div>`).join('');
+            render();
+        }
+
+        function render() {
+            const grid = document.getElementById('shop-grid'), adminList = document.getElementById('admin-list');
+            grid.innerHTML = ''; adminList.innerHTML = '';
+            products.forEach((p, i) => {
+                const qty = cart[p.id] ? cart[p.id].qty : 0;
+                if (p.name.toLowerCase().includes(curSearch.toLowerCase()) && (curCat === "All" || p.category === curCat)) {
+                    grid.innerHTML += `<div class="card">
+                        <img src="${p.img}" onerror="this.src='https://via.placeholder.com/150?text=Fresh+Product'">
+                        <div style="padding:10px;">
+                            <b>${p.name}</b><div class="price">₹${p.price} <small>/${p.unit}</small></div>
+                            <div class="qty-box">${qty === 0 ? `<button class="btn-add" onclick="changeQty('${p.id}',1)" style="padding:5px 15px; background:var(--primary); color:white; border:none; border-radius:8px;">${langData[currentLang].add}</button>` : `<button class="qty-btn" onclick="changeQty('${p.id}',-1)">-</button><b>${qty}</b><button class="qty-btn" onclick="changeQty('${p.id}',1)">+</button>`}</div>
+                        </div>
+                    </div>`;
+                }
+                adminList.innerHTML += `<div style="display:flex;justify-content:space-between;padding:10px;border-bottom:1px solid #eee;"><span>${p.name}</span><i class="fas fa-trash" style="color:red;cursor:pointer;" onclick="deleteProduct('${p.id}')"></i></div>`;
+            });
+            updateCartBar();
+        }
+
+        function saveProduct() {
+            const n = document.getElementById('p-name').value, p = document.getElementById('p-price').value, link = document.getElementById('p-img-link').value;
+            if(!n || !p) return alert("Enter Name and Price!");
+            db.ref('products').push({
+                name: n, price: p, unit: document.getElementById('p-unit').value,
+                category: document.getElementById('p-cat').value, img: link || `https://source.unsplash.com/400x300/?${n},fresh`
+            }).then(() => { document.getElementById('p-name').value = ''; document.getElementById('p-price').value = ''; document.getElementById('p-img-link').value = ''; document.getElementById('p-name').focus(); });
+        }
+
+        function checkoutWhatsApp() { 
+            const n = document.getElementById('cust-name').value, a = document.getElementById('cust-addr').value; 
+            if(!n || !a) return alert("Please enter your Name and Address!"); 
+            let msg = `*NEW ORDER - Village Mart*%0A*Name:* ${n}%0A*Address:* ${a}%0A%0A` + Object.values(cart).map(it => `- ${it.name} (${it.qty} ${it.unit}): ₹${it.price*it.qty}`).join('%0A') + `%0A%0A*Total: ₹${Object.values(cart).reduce((s,i)=>s+(i.price*i.qty),0)}*`; 
+            window.open(`https://wa.me/${ownerPhone}?text=${msg}`, '_blank'); 
+        }
+
+        function deleteProduct(id) { if(confirm("Delete product?")) db.ref('products/' + id).remove(); }
+        function adminLogin() { if(prompt("Password?") === "villagemart@2006") { showPage('admin-page'); } }
+        function changeLanguage() { currentLang = document.getElementById('lang-select').value; applyLanguage(); }
+        function changeQty(id, d) { const p = products.find(x => x.id === id); if(!cart[id]) cart[id] = {...p, qty:0}; cart[id].qty += d; if(cart[id].qty<=0) delete cart[id]; render(); updateCartList(); }
+        function updateCartBar() { const c = Object.values(cart).reduce((s,i)=>s+i.qty,0); document.getElementById('cart-bar').style.display = c>0?'flex':'none'; document.getElementById('cart-count').innerText = c; }
+        function updateCartList() { let total = 0; document.getElementById('cart-list').innerHTML = Object.values(cart).map(it => { total += it.price * it.qty; return `<div style="display:flex;justify-content:space-between;"><span>${it.name} x ${it.qty}</span><b>₹${it.price*it.qty}</b></div>`; }).join(''); document.getElementById('cart-total').innerText = "Total: ₹" + total; }
+        function enterStore() { document.getElementById('welcome-screen').style.display = 'none'; }
+        function setCat(c, el) { curCat = c; applyLanguage(); }
+        function filterItems() { curSearch = document.getElementById('find-input').value; render(); }
+        function showPage(id) { document.querySelectorAll('.page').forEach(p => p.classList.remove('active-page')); document.getElementById(id).classList.add('active-page'); }
+        function previewManualLink() { const link = document.getElementById('p-img-link').value; const pre = document.getElementById('p-pre'); if(link) { pre.src = link; pre.style.display = 'block'; } else { pre.style.display = 'none'; } }
+        applyLanguage();
+    </script>
+</body>
+</html>
